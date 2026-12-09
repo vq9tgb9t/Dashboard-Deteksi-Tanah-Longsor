@@ -1,0 +1,4 @@
+/android-dashboard/dist/
+/android-dashboard/rust/target/
+*.keystore
+*.jks

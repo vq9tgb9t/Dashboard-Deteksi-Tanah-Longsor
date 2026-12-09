@@ -1,0 +1,16 @@
+[package]
+name = "sensor-longsor"
+version = "1.1.0"
+edition = "2021"
+
+[lib]
+name = "sensor_longsor"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"
