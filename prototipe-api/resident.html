@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dasbor Warga · Sensor Longsor</title>
+  <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/portal-motion.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18m-17-3 5-9 4 5 3-4 4 8"/></svg>
+        </span>
+        <div class="brand-copy">
+          <strong>Sensor Longsor</strong>
+          <p>Pemantauan maket</p>
+        </div>
+      </div>
+      <!-- navigasi teknisi -->
+    </div>
+  </header>
+  <main class="container portal-page resident-page">
+    <div class="page-heading">
+      <h1>Dasbor warga</h1>
+      <p class="muted">Pantau kondisi tanah, kebasahan pelat hujan, dan gerakan pada maket.</p>
+    </div>
+    <section id="current" class="panel status-panel banner-offline" aria-labelledby="state-heading">
+      <div class="resident-status-heading">
+        <h2 id="state-heading"><span id="state" role="status">Menunggu data</span></h2>
+        <p id="guidance">Menunggu pembacaan maket.</p>
+      </div>
+      <dl class="resident-readings">
+        <div><dt>Tanah</dt><dd id="soil-reading">—</dd></div>
+        <div><dt>Pelat hujan</dt><dd id="rain-reading">—</dd></div>
+        <div><dt>Puncak gerakan</dt><dd id="gyro-reading">—</dd></div>
+      </dl>
+      <dl class="resident-readings resident-angles" aria-label="Kemiringan">
+        <div><dt>Acuan</dt><dd id="tilt-reference">—</dd></div>
+        <div><dt>Sudut terakhir</dt><dd id="tilt-current">—</dd></div>
+        <div><dt>Perubahan</dt><dd id="tilt-change">—</dd></div>
+      </dl>
+      <p class="resident-sample" id="sample"><span>Sampel terakhir</span><time id="timestamp">—</time></p>
+    </section>
+    <section class="panel" aria-labelledby="history">
+      <h2 id="history" class="panel-heading">Riwayat peringatan</h2>
+      <details class="resident-filter-panel">
+        <summary>Filter <span id="filter-count" hidden></span></summary>
+        <div class="resident-filters" aria-label="Filter riwayat">
+        <div><label for="period">Periode</label><select id="period"><option value="all">Semua</option><option value="24h">24 jam</option><option value="7d">7 hari</option><option value="30d">30 hari</option></select></div>
+        <div><label for="history-status">Status</label><select id="history-status"><option value="all">Semua</option><option value="waspada">Waspada</option><option value="bahaya">Bahaya</option></select></div>
+        <div><label for="signal">Indikasi</label><select id="signal"><option value="all">Semua</option><option value="gerakan_kuat">Gerak kuat</option><option value="gerakan">Gerakan</option><option value="pelat_basah">Pelat basah</option><option value="tanah_basah">Tanah basah</option></select></div>
+        </div>
+      </details>
+      <p id="empty" class="panel-message muted">Memuat riwayat…</p>
+      <ol class="alert-feed" id="alerts"></ol>
+      <nav class="resident-pagination" aria-label="Halaman riwayat" id="pagination" hidden>
+        <button id="prev-page" type="button" aria-label="Sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <span id="page-summary" class="muted" aria-live="polite"></span>
+        <button id="next-page" type="button" aria-label="Berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </nav>
+    </section>
+  </main>
+  <script>
+    const card = document.querySelector('#current');
+    const title = document.querySelector('#state');
+    const guidance = document.querySelector('#guidance');
+    const timestamp = document.querySelector('#timestamp');
+    const empty = document.querySelector('#empty');
+    const alerts = document.querySelector('#alerts');
+    const connection = document.querySelector('#preview-connection');
+    const clock = new Intl.DateTimeFormat('id-ID', {
+      dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Jakarta',
+    });
+    const filters = ['period', 'history-status', 'signal'].map(id => document.getElementById(id));
+    const filterCount = document.querySelector('#filter-count');
+    const pagination = document.querySelector('#pagination');
+    const pageSummary = document.querySelector('#page-summary');
+    const previous = document.querySelector('#prev-page');
+    const next = document.querySelector('#next-page');
+    const tiltReference = document.querySelector('#tilt-reference');
+    const tiltCurrent = document.querySelector('#tilt-current');
+    const tiltDelta = document.querySelector('#tilt-change');
+    const soilReading = document.querySelector('#soil-reading');
+    const rainReading = document.querySelector('#rain-reading');
+    const gyroReading = document.querySelector('#gyro-reading');
+    const signalLabels = {
+      gerakan_kuat: 'Terdeteksi gerakan berbahaya',
+      gerakan: 'Terdeteksi gerakan',
+      pelat_basah: 'Pelat hujan basah',
+      tanah_basah: 'Tanah basah',
+    };
+    const soilLabels = { kering: 'Kering', lembap: 'Lembap', basah: 'Basah' };
+    const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+    const signed = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+    const tilt = value => `Pitch ${number.format(value[0])}° · Roll ${number.format(value[1])}°`;
+    function tiltChange(start, end) {
+      const roll = ((end[1] - start[1] + 540) % 360) - 180;
+      return `Pitch ${signed.format(end[0] - start[0])}° · Roll ${signed.format(roll)}°`;
+    }
+    let page = 1;
+    let requestId = 0;
+    let historyLoading = false;
+    let renderedHistory = null;
+
+    function describe(context) {
+      return (context?.signals ?? []).map(signal => signalLabels[signal]).filter(Boolean).join(' · ');
+    }
+    let lastDevice = null;
+
+    function showStatus(device, connected) {
+      const current = connected && device?.online;
+      if (connection) {
+        const state = current ? 'Terhubung' : 'Terputus';
+        connection.dataset.state = current ? 'online' : 'offline';
+        if (connection.textContent !== state) connection.textContent = state;
+      }
+      const status = device?.status;
+      const context = device?.context;
+      const orientation = context?.orientation;
+      const indication = context?.signals?.map(signal => signalLabels[signal]).find(Boolean);
+      const view = status === 'bahaya'
+        ? ['Bahaya', orientation?.muted ? 'Alarm disenyapkan petugas.' : (indication || 'Bahaya masih aktif.'), 'bahaya']
+        : status === 'waspada'
+          ? ['Waspada', indication || 'Pantau kondisi maket.', 'waspada']
+          : ['Aman', 'Kondisi maket terpantau normal.', 'aman'];
+      const [label, notice, color] = current ? view
+        : status === 'bahaya'
+          ? ['Bahaya terakhir', 'Data terhenti. Tunggu konfirmasi petugas.', 'bahaya']
+          : device
+            ? ['Data terhenti', 'Status saat ini belum diketahui.', 'offline']
+            : ['Menunggu data', 'Menunggu pembacaan maket.', 'offline'];
+      card.className = `panel status-panel banner-${color}`;
+      if (title.textContent !== label) title.textContent = label;
+      guidance.textContent = notice;
+      soilReading.textContent = soilLabels[context?.soil] ?? '—';
+      rainReading.textContent = context ? (context.plate_wet ? 'Basah' : 'Kering') : '—';
+      if (Number.isInteger(context?.rain_wet_seconds)) {
+        const seconds = context.rain_wet_seconds;
+        rainReading.textContent += ` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} / 2:00`;
+      }
+      gyroReading.textContent = context ? `${number.format(context.gyro_peak)} °/s` : '—';
+      const start = orientation?.active ? orientation.start : orientation?.reference;
+      const angle = orientation?.current;
+      tiltReference.textContent = start ? tilt(start) : '—';
+      tiltCurrent.textContent = angle ? tilt(angle) : '—';
+      tiltDelta.textContent = start && angle ? tiltChange(start, angle) : '—';
+      if (device) {
+        timestamp.dateTime = device.sampled_at;
+        timestamp.textContent = `${clock.format(new Date(device.sampled_at))} WIB`;
+      }
+    }
+
+    async function get(path) {
+      const response = await fetch(path, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Gagal memuat data.');
+      return response.json();
+    }
+
+    async function pollStatus() {
+      try {
+        lastDevice = (await get('/api/resident/status')).device;
+        showStatus(lastDevice, true);
+      } catch {
+        showStatus(lastDevice, false);
+      }
+      setTimeout(pollStatus, 2000);
+    }
+
+    function alertRow(alert) {
+      const row = document.createElement('li');
+      row.className = 'alert-item';
+      const top = document.createElement('div');
+      top.className = 'alert-top';
+      const time = document.createElement('time');
+      time.className = 'muted timestamp';
+      time.dateTime = alert.sampled_at;
+      time.textContent = `${clock.format(new Date(alert.sampled_at))} WIB`;
+      const badge = document.createElement('span');
+      badge.className = alert.status === 'bahaya' ? 'badge-danger' : 'badge-warning';
+      badge.textContent = alert.status === 'bahaya' ? 'Bahaya' : 'Waspada';
+      const message = document.createElement('p');
+      const conditions = document.createElement('p');
+      conditions.className = 'muted';
+      message.textContent = describe(alert.context) || 'Indikasi pemicu tidak tercatat.';
+      if (alert.context?.soil) conditions.textContent = `Tanah ${alert.context.soil}`;
+      if (alert.context?.gyro_peak != null) {
+        conditions.textContent += `${conditions.textContent ? ' · ' : ''}Puncak gerakan ${number.format(alert.context.gyro_peak)} °/s`;
+      }
+      top.append(time, badge);
+      row.append(top, message);
+      if (conditions.textContent) row.append(conditions);
+      const orientation = alert.context?.orientation;
+      if (alert.status === 'bahaya' && orientation) {
+        const eventAngles = document.createElement('details');
+        eventAngles.className = 'alert-angles';
+        const summary = document.createElement('summary');
+        const { start, end } = orientation;
+        summary.textContent = start && end ? `Perubahan ${tiltChange(start, end)}` : 'Sudut kejadian';
+        const detail = document.createElement('p');
+        detail.textContent = (start ? `Awal ${tilt(start)}. ` : 'Sudut awal belum tercatat. ')
+          + (end ? `Akhir ${tilt(end)}.` : 'Sudut akhir belum dicatat petugas.');
+        eventAngles.append(summary, detail);
+        row.append(eventAngles);
+      }
+      return row;
+    }
+
+    async function loadHistory(requestedPage, refresh = false) {
+      const id = ++requestId;
+      historyLoading = true;
+      if (!refresh) {
+        empty.textContent = 'Memuat riwayat…';
+        empty.hidden = false;
+        alerts.replaceChildren();
+        renderedHistory = null;
+        previous.disabled = next.disabled = true;
+      }
+      const [period, status, signal] = filters.map(control => control.value);
+      const query = new URLSearchParams({ page: requestedPage, period, status, signal });
+      try {
+        const data = await get(`/api/resident/history?${query}`);
+        if (id !== requestId) return;
+        page = data.page;
+        const snapshot = JSON.stringify(data.alerts);
+        if (snapshot !== renderedHistory) {
+          alerts.replaceChildren(...data.alerts.map(alertRow));
+          renderedHistory = snapshot;
+        }
+        empty.textContent = 'Belum ada peringatan untuk filter ini.';
+        empty.hidden = data.total > 0;
+        pagination.hidden = data.total === 0;
+        const summary = `Halaman ${page} dari ${data.pages}`;
+        if (pageSummary.textContent !== summary) pageSummary.textContent = summary;
+        previous.disabled = page <= 1;
+        next.disabled = page >= data.pages;
+      } catch {
+        if (id !== requestId) return;
+        empty.textContent = 'Riwayat belum bisa diperbarui. Ubah filter atau coba muat ulang.';
+        empty.hidden = false;
+      } finally {
+        if (id === requestId) historyLoading = false;
+      }
+    }
+
+    for (const filter of filters) filter.addEventListener('change', () => {
+      const count = filters.filter(control => control.value !== 'all').length;
+      filterCount.textContent = count ? `${count} aktif` : '';
+      filterCount.hidden = count === 0;
+      loadHistory(1);
+    });
+    previous.addEventListener('click', () => loadHistory(page - 1));
+    next.addEventListener('click', () => loadHistory(page + 1));
+    setInterval(() => {
+      if (page === 1 && !historyLoading) loadHistory(1, true);
+    }, 12000);
+    pollStatus();
+    loadHistory(1);
+  </script>
+</body>
+</html>

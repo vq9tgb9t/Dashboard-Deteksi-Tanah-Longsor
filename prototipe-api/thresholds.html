@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengaturan ambang · Sensor Longsor</title>
+  <link rel="stylesheet" href="/portal-motion.css">
+  <link rel="stylesheet" href="/portal.css">
+</head>
+<body data-auth="token">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18m-17-3 5-9 4 5 3-4 4 8"/></svg>
+        </span>
+        <div class="brand-copy">
+          <strong>Sensor Longsor</strong>
+          <p>Telemetri IoT &amp; Peringatan Dini</p>
+        </div>
+      </div>
+      <a class="page-action local-settings-back" href="/">Kembali ke dasbor sensor</a>
+      <!-- navigasi teknisi -->
+    </div>
+  </header>
+  <main class="container portal-page settings-page">
+    <h1>Pengaturan ambang giroskop</h1>
+    <p>Pengaturan perangkat <strong>maket-wifi</strong>. Ambang Bahaya harus lebih tinggi dari Waspada.</p>
+    <section class="panel threshold-state" aria-label="Status perangkat">
+      <p id="status" role="status">Memeriksa pengaturan perangkat…</p>
+      <p id="values"></p>
+    </section>
+    <form id="settings" class="panel portal-form">
+      <div class="fields">
+        <label>Waspada (°/s)<input id="warning" type="number" min="0.1" max="249.9" step="0.1" required></label>
+        <label>Bahaya (°/s)<input id="danger" type="number" min="0.2" max="250" step="0.1" required></label>
+      </div>
+      <label class="code">Kode pengaturan<input id="code" type="password" autocomplete="off" required></label>
+      <button id="apply" type="submit" disabled>Terapkan ke ESP32</button>
+      <output id="message" role="status"></output>
+    </form>
+    <section id="alarm-control" class="panel portal-form" aria-labelledby="alarm-title" hidden>
+      <h2 id="alarm-title">Alarm dan kemiringan</h2>
+      <p id="alarm-angles"></p>
+      <p id="alarm-state" role="status">Memeriksa ESP32…</p>
+      <div class="alarm-actions">
+        <button data-action="senyapkan" type="button" disabled>Senyapkan alarm</button>
+        <button data-action="acuan" type="button" disabled>Jadikan posisi ini acuan baru</button>
+        <button data-action="selesaikan" type="button" disabled>Selesaikan kejadian</button>
+      </div>
+      <p id="alarm-message" role="status"></p>
+    </section>
+  </main>
+  <script>
+    const endpoint = '/api/staff/thresholds';
+    const form = document.querySelector('#settings');
+    const warning = document.querySelector('#warning');
+    const danger = document.querySelector('#danger');
+    const code = document.querySelector('#code');
+    const session = document.body.dataset.auth === 'session';
+    code.required = !session;
+    const apply = document.querySelector('#apply');
+    const message = document.querySelector('#message');
+    const status = document.querySelector('#status');
+    const values = document.querySelector('#values');
+    const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+    let loaded = false;
+    let sending = false;
+
+    function show(data) {
+      const { desired, applied, sampled_at: sampleTime } = data;
+      const describe = (thresholds) =>
+        `Waspada ${number.format(thresholds.warning_tenths / 10)} °/s · Bahaya ${number.format(thresholds.danger_tenths / 10)} °/s`;
+      if (!loaded) {
+        warning.value = desired.warning_tenths / 10;
+        danger.value = desired.danger_tenths / 10;
+        loaded = true;
+      }
+      const confirmed = applied && ['revision', 'warning_tenths', 'danger_tenths']
+        .every((key) => applied[key] === desired[key]);
+      const active = sampleTime && Date.now() - Date.parse(sampleTime) < 15000;
+      status.textContent = confirmed
+        ? (active ? 'Diterapkan oleh ESP32.' : 'Terakhir dikonfirmasi. Telemetri sedang terhenti.')
+        : 'Menunggu konfirmasi ESP32.';
+      values.textContent = `Tersimpan di server ${describe(desired)}.`
+        + (applied ? ` Terakhir dipakai ESP32 ${describe(applied)}.` : '');
+      apply.disabled = sending;
+    }
+
+    async function request(options = {}) {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(5000), ...options });
+      if (session && response.status === 401) location.replace('/login');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? 'Permintaan gagal.');
+      return data;
+    }
+
+    async function poll() {
+      try {
+        if (!sending) {
+          const data = await request();
+          if (!sending) show(data);
+        }
+      } catch {
+        status.textContent = 'Koneksi ke API terputus. Mencoba kembali…';
+      } finally {
+        setTimeout(poll, 2000);
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (sending || !loaded) return;
+      const warningTenths = Math.round(warning.valueAsNumber * 10);
+      const dangerTenths = Math.round(danger.valueAsNumber * 10);
+      if (!(warningTenths < dangerTenths)) {
+        message.textContent = 'Masukkan ambang Bahaya yang lebih tinggi dari Waspada.';
+        return;
+      }
+      sending = true;
+      apply.disabled = true;
+      message.textContent = 'Menyimpan…';
+      try {
+        const data = await request({
+          method: 'PUT',
+          headers: session ? { 'Content-Type': 'application/json' } :
+            { 'Content-Type': 'application/json', Authorization: `Bearer ${code.value.trim()}` },
+          body: JSON.stringify({ warning_tenths: warningTenths, danger_tenths: dangerTenths }),
+        });
+        code.value = '';
+        show(data);
+        message.textContent = 'Tersimpan. Lihat konfirmasi ESP32 di atas.';
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        sending = false;
+        apply.disabled = false;
+      }
+    });
+    poll();
+
+    if (session) {
+      const panel = document.querySelector('#alarm-control');
+      const angles = document.querySelector('#alarm-angles');
+      const alarmStatus = document.querySelector('#alarm-state');
+      const feedback = document.querySelector('#alarm-message');
+      const buttons = [...panel.querySelectorAll('[data-action]')];
+      let state = null;
+      let working = false;
+      panel.hidden = false;
+      const tilt = value => value
+        ? `Pitch ${number.format(value[0])}° · Roll ${number.format(value[1])}°` : 'Belum tercatat';
+      async function alarmRequest(options = {}) {
+        const response = await fetch('/api/staff/alarm', { signal: AbortSignal.timeout(5000), ...options });
+        if (response.status === 401) location.replace('/login');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? 'Permintaan alarm gagal.');
+        return data;
+      }
+      function showAlarm(data) {
+        state = data;
+        const { orientation: o, online, command } = data;
+        const pending = o && command && command.expires > Date.now()/1000 &&
+          command.revision > Math.max(o.revision, o.result);
+        const ready = !working && online && o?.stable && !pending;
+        angles.textContent = o ? `Acuan ${tilt(o.reference)}. Saat ini ${tilt(o.current)}.` : '';
+        alarmStatus.textContent = !online ? 'ESP32 belum terhubung.'
+          : !o ? 'Data kemiringan belum tersedia dari ESP32.'
+          : pending ? 'Menunggu konfirmasi ESP32…'
+          : o.active ? (o.muted ? 'Bahaya aktif, alarm disenyapkan.' : 'Bahaya aktif, alarm berbunyi.')
+          : 'Tidak ada kejadian Bahaya aktif.';
+        if (online && o && !o.stable && !pending) alarmStatus.textContent += ' Tunggu posisi stabil.';
+        if (command && o && !pending && !working) {
+          feedback.textContent = o.revision === command.revision ? 'Tindakan dikonfirmasi ESP32.'
+            : o.result === command.revision ? 'ESP32 menolak tindakan. Periksa posisi dan status terbaru.'
+            : command.expires <= Date.now()/1000 ? 'Konfirmasi belum diterima. Periksa ESP32 dan coba lagi.' : '';
+        }
+        buttons[0].disabled = !(ready && o.active && !o.muted);
+        buttons[1].disabled = !(ready && (!o.active || o.muted));
+        buttons[2].disabled = !(ready && o.active && o.muted);
+      }
+      async function pollAlarm() {
+        try {
+          if (!working) {
+            const data = await alarmRequest();
+            if (!working) showAlarm(data);
+          }
+        } catch {
+          buttons.forEach(button => { button.disabled = true; });
+          alarmStatus.textContent = 'Kontrol alarm belum bisa dimuat.';
+        } finally {
+          setTimeout(pollAlarm, 2000);
+        }
+      }
+      for (const button of buttons) button.addEventListener('click', async () => {
+        if (working || !state?.orientation) return;
+        if (!confirm(`${button.textContent}?`)) return;
+        working = true;
+        buttons.forEach(control => { control.disabled = true; });
+        feedback.textContent = 'Mengirim perintah…';
+        try {
+          const data = await alarmRequest({
+            method: 'PUT', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({action: button.dataset.action, event: state.orientation.event}),
+          });
+          showAlarm(data);
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          working = false;
+        }
+      });
+      pollAlarm();
+    }
+  </script>
+</body>
+</html>

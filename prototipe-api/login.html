@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Masuk · Sensor Longsor</title>
+  <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/portal-motion.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18m-17-3 5-9 4 5 3-4 4 8"/></svg>
+        </span>
+        <div class="brand-copy">
+          <strong>Sensor Longsor</strong>
+          <p>Telemetri IoT &amp; Peringatan Dini</p>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="container portal-page login-page">
+    <a class="page-action back-link" href="/page/warga">Kembali ke dasbor warga</a>
+    <form id="login" class="panel portal-form login-form">
+      <h1>Masuk sebagai teknisi</h1>
+      <label>Nama pengguna
+        <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+      </label>
+      <label>Kata sandi
+        <input id="password" type="password" autocomplete="current-password" maxlength="256" required>
+      </label>
+      <button id="submit" type="submit">Masuk</button>
+      <p id="message" role="status" class="muted"></p>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector('#login');
+    const submit = document.querySelector('#submit');
+    const message = document.querySelector('#message');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      message.textContent = 'Memeriksa akun…';
+      try {
+        const response = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.querySelector('#username').value.trim(),
+            password: document.querySelector('#password').value,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Gagal masuk.');
+        location.assign(result.next);
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

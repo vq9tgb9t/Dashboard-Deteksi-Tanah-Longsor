@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pemantauan Maket Longsor</title>
+<style>
+  :root { color: #191915; background: #e9eef8; font: 100%/1.45 "Space Grotesk", "Inter", system-ui, sans-serif; --ink:#191915; --paper:#ffffff; --lime:#d6f57b; --yellow:#ffe066; --red:#ff9385; --blue:#c8d9ff; --violet:#dfd0ff; --mono:"IBM Plex Mono", ui-monospace, monospace; }
+  * { box-sizing:border-box; }
+  * { scrollbar-width:none; }
+  ::-webkit-scrollbar { display:none; }
+  body, h1, h2, p, dl, dd { margin:0; }
+  button, select { font:inherit; color:inherit; }
+  a { color:inherit; }
+  :focus-visible { outline:3px solid #5234b0; outline-offset:4px; }
+  [hidden] { display:none !important; }
+  .wrap { width:min(100% - 2.5rem, 78rem); margin-inline:auto; }
+  header { border-bottom:3px solid; background:var(--paper); }
+  .top { min-height:70px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding-block:.65rem; }
+  .brand { display:flex; gap:.65rem; align-items:center; font-weight:900; letter-spacing:-.035em; }
+  .mark { display:grid; place-items:center; background:var(--lime); border:2px solid; width:34px; height:34px; font:800 18px var(--mono); }
+  nav, .controls { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; }
+  nav a, button, select { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:.48rem .8rem; border:2px solid var(--ink); background:var(--paper); text-decoration:none; font-weight:750; }
+  nav a[aria-current], button[aria-pressed=true] { background:var(--lime); box-shadow:3px 3px var(--ink); }
+  nav a:hover, button:hover, select:hover { background:var(--yellow); cursor:pointer; }
+  main { padding-block:clamp(1.35rem, 4vw, 3rem) 3rem; }
+  .hero { display:flex; align-items:end; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem; }
+  h1 { font-size:clamp(2.1rem, 6vw, 4.6rem); line-height:.97; letter-spacing:-.075em; font-weight:900; }
+  .hero p { margin-top:.65rem; color:#49473f; }
+  .box { border:2px solid var(--ink); box-shadow:5px 5px var(--ink); background:var(--paper); min-width:0; }
+  .summary { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; padding:.9rem 1.1rem; margin-bottom:1.35rem; }
+  .summary > div { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; }
+  .pill { border:2px solid; padding:.2rem .6rem; font:800 .85rem var(--mono); text-transform:uppercase; background:var(--paper); }
+  .aman { background:var(--lime); } .waspada { background:var(--yellow); } .bahaya { background:var(--red); }
+  .error { background:#ffe0db; }
+  .muted { color:#49473f; font-size:.875rem; }
+  .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+  .sensor { padding:1rem; }
+  .sensor:nth-child(1) { background:var(--lime); }
+  .sensor:nth-child(2) { background:var(--blue); }
+  .sensor:nth-child(3) { background:var(--violet); }
+  dt { font-size:.9rem; font-weight:800; }
+  .reading { font:800 clamp(1.55rem,4vw,2.8rem)/1.2 var(--mono); margin-block:.35rem; overflow-wrap:anywhere; }
+  .section-head { display:flex; justify-content:space-between; align-items:center; gap:.8rem; flex-wrap:wrap; margin:2rem 0 1rem; }
+  h2 { letter-spacing:-.045em; font-size:clamp(1.35rem,3vw,2rem); line-height:1.12; }
+  .chart { margin:0; padding:.95rem; }
+  figcaption { font-weight:800; }
+  .chart svg { width:100%; height:154px; display:block; margin-top:.55rem; overflow:visible; }
+  .chart svg text { font:11px var(--mono); fill:#49473f; }
+  .legend { display:flex; flex-wrap:wrap; gap:.3rem .75rem; font: .8rem var(--mono); margin-top:.4rem; }
+  details { margin-top:1.25rem; padding:.65rem 1rem; }
+  summary { cursor:pointer; font-weight:750; padding:.35rem 0; }
+  .table-scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; white-space:nowrap; text-align:left; font: .82rem var(--mono); }
+  th, td { padding:.5rem .65rem; border-bottom:1px solid #c4c0b3; }
+  .records { list-style:none; padding:0; display:grid; gap:.9rem; }
+  .records li { padding:1rem; overflow-wrap:anywhere; }
+  .records p { margin-top:.55rem; }
+  @media(max-width:780px) { .charts { grid-template-columns:1fr; } }
+  @media(max-width:550px) {
+    .wrap { width:calc(100% - 1.5rem); }
+    .grid { grid-template-columns:1fr; }
+    .sensor { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:.2rem .7rem; }
+    .sensor .muted { grid-column:1/-1; }
+    .reading { margin:0; }
+    .section-head { margin-top:1.55rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand"><span class="mark" aria-hidden="true">↗</span> Pemantauan Maket Longsor</div>
+    <nav aria-label="Tampilan pemantauan"><a href="/">Petugas</a><a href="/warga">Warga</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <div><h1 id="title">Dasbor sensor</h1><p>Simulasi prototipe ESP32</p></div>
+    <label id="device-control" hidden>Perangkat <select id="device"></select></label>
+  </div>
+  <div class="summary box">
+    <div><span id="status" class="pill" hidden></span><p id="feedback" role="status">Memuat telemetri…</p></div>
+    <time id="updated" class="muted"></time>
+  </div>
+  <section id="staff" aria-label="Pembacaan sensor">
+    <dl class="grid">
+      <div class="sensor box"><dt>Kelembapan tanah</dt><dd id="soil" class="reading">—</dd><dd id="soil-label" class="muted">YL-69 · prediksi kondisi tanah</dd></div>
+      <div class="sensor box"><dt>Pelat hujan</dt><dd id="rain" class="reading">—</dd><dd id="rain-label" class="muted">MH-RD · kebasahan pelat</dd></div>
+      <div class="sensor box"><dt>Puncak giroskop</dt><dd id="gyro" class="reading">—</dd><dd id="gyro-label" class="muted">MPU6050 · nilai absolut terbesar</dd></div>
+    </dl>
+    <div class="section-head">
+      <div><h2>Grafik sensor</h2><p class="muted">Waktu pembacaan dalam WIB</p></div>
+      <div class="controls">
+        <label>Rentang <select id="range"><option value="60">1 menit</option><option value="120" selected>2 menit</option><option value="300">5 menit</option></select></label>
+        <button id="pause" type="button" aria-pressed="false">Jeda grafik</button>
+      </div>
+    </div>
+    <div class="charts grid">
+      <figure class="chart box"><figcaption>Tanah · ADC</figcaption><div id="soil-chart"></div></figure>
+      <figure class="chart box"><figcaption>Pelat hujan · ADC</figcaption><div id="rain-chart"></div></figure>
+      <figure class="chart box"><figcaption>Giroskop · °/s</figcaption><div id="gyro-chart"></div><div class="legend"><span>X ━</span><span>Y ┄</span><span>Z ···</span></div></figure>
+    </div>
+    <p class="muted" id="chart-note" style="margin-top:.8rem">Menunggu riwayat sensor.</p>
+    <details class="box"><summary>10 pembacaan terakhir</summary>
+      <div class="table-scroll" role="region" aria-label="Tabel pembacaan sensor" tabindex="0">
+      <table><thead><tr><th scope="col">Waktu WIB</th><th scope="col">Tanah (ADC)</th><th scope="col">Pelat (ADC)</th><th scope="col">X (°/s)</th><th scope="col">Y (°/s)</th><th scope="col">Z (°/s)</th></tr></thead><tbody id="table"></tbody></table>
+      </div>
+    </details>
+  </section>
+  <ul id="alerts" class="records" aria-label="Peringatan terbaru" hidden></ul>
+  <noscript>Aktifkan JavaScript untuk memuat telemetri.</noscript>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const resident = location.pathname === '/warga';
+  const names = { aman:'Aman', waspada:'Waspada', bahaya:'Bahaya', kering:'Kering', lembap:'Lembap', basah:'Basah' };
+  const clock = new Intl.DateTimeFormat('id-ID', {timeStyle:'medium', timeZone:'Asia/Jakarta'});
+  const calendar = new Intl.DateTimeFormat('id-ID', {dateStyle:'medium', timeStyle:'medium', timeZone:'Asia/Jakarta'});
+  const decimal = new Intl.NumberFormat('id-ID', {maximumFractionDigits:1, useGrouping:false});
+  const plotColors = ['#211b3b','#a3323b','#2857a0'];
+  let cursor = 0;
+  let readings = [];
+  let historyDevice = '';
+  let paused = false;
+  let deviceList = [];
+
+  document.querySelector(`nav a[href="${resident ? '/warga' : '/'}"]`).setAttribute('aria-current','page');
+  $('staff').hidden = resident;
+  $('alerts').hidden = !resident;
+  if (resident) $('title').textContent = 'Peringatan warga';
+
+  function node(tag, text, className) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+
+  function feedback(text, error = false) {
+    if ($('feedback').textContent !== text) $('feedback').textContent = text;
+    $('feedback').parentElement.parentElement.classList.toggle('error', error);
+  }
+
+  function showSample(sample) {
+    if (!sample) { feedback('Menunggu data ESP32.'); return; }
+    const {soil_adc, soil_condition, rain_adc, gyro_dps} = sample.sensors;
+    const time = new Date(sample.sampled_at);
+    const stale = Date.now() - time.getTime() > 15000;
+    $('updated').dateTime = sample.sampled_at;
+    $('updated').textContent = `${calendar.format(time)} WIB`;
+    $('status').hidden = false;
+    $('status').className = `pill ${stale ? '' : sample.status}`;
+    $('status').textContent = names[sample.status];
+    feedback(stale ? 'Data terakhir · telemetri terhenti' : 'Telemetri aktif', stale);
+    $('soil').textContent = `${soil_adc} ADC`;
+    $('soil-label').textContent = names[soil_condition] ? `YL-69 · ${names[soil_condition]}` : 'YL-69';
+    $('rain').textContent = `${rain_adc} ADC`;
+    $('rain-label').textContent = `MH-RD · pelat ${rain_adc < 2924 ? 'basah' : 'kering'}`;
+    $('gyro').textContent = `${decimal.format(Math.max(...Object.values(gyro_dps).map(Math.abs)))} °/s`;
+    $('gyro-label').textContent = ['x','y','z'].map(key => `${key.toUpperCase()} ${decimal.format(gyro_dps[key])}`).join(' · ');
+  }
+
+  function svgNode(tag, attributes, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function draw(target, label, rows, series, low, high, start, end) {
+    const width = Math.max(180, target.clientWidth || 300);
+    const left = 43, right = width - 9, top = 12, bottom = 123;
+    const x = time => left + (time - start) / (end - start) * (right - left);
+    const y = value => bottom - (value - low) / (high - low) * (bottom - top);
+    const svg = svgNode('svg', {viewBox:`0 0 ${width} 154`, role:'img', 'aria-label':label});
+    for (const value of [low, (low + high) / 2, high]) {
+      svg.append(svgNode('line', {x1:left, x2:right, y1:y(value), y2:y(value), stroke:'#bdb9ae'}),
+                 svgNode('text', {x:left-5, y:y(value)+4, 'text-anchor':'end'}, decimal.format(Math.round(value))));
+    }
+    for (const [time, align] of [[start,'start'],[end,'end']]) {
+      svg.append(svgNode('text', {x:x(time), y:145, 'text-anchor':align}, clock.format(time)));
+    }
+    series.forEach((read, index) => {
+      let previous = -Infinity;
+      const points = rows.map(row => {
+        const move = row.time - previous > 4000;
+        previous = row.time;
+        return `${move ? 'M' : 'L'}${x(row.time).toFixed(2)},${y(read(row.sensors)).toFixed(2)}`;
+      });
+      const color = plotColors[index];
+      svg.append(svgNode('path', {d:points.join(' '), fill:'none', stroke:color, 'stroke-width':2,
+                                  'stroke-dasharray':['','7 4','2 4'][index]}));
+      if (rows.length) {
+        const last = rows.at(-1);
+        svg.append(svgNode('circle', {cx:x(last.time), cy:y(read(last.sensors)), r:3, fill:color}));
+      }
+    });
+    target.replaceChildren(svg);
+  }
+
+  function renderCharts() {
+    const end = readings.at(-1)?.time ?? Date.now();
+    const start = end - Number($('range').value) * 1000;
+    const rows = readings.filter(row => row.time >= start);
+    draw($('soil-chart'), 'Grafik ADC tanah', rows, [s => s.soil_adc], 0, 4095, start, end);
+    draw($('rain-chart'), 'Grafik ADC pelat hujan', rows, [s => s.rain_adc], 0, 4095, start, end);
+    const axes = ['x','y','z'].map(axis => s => s.gyro_dps[axis]);
+    const bound = Math.max(2, Math.ceil(Math.max(0, ...rows.flatMap(r => axes.map(read => Math.abs(read(r.sensors))))) / 2) * 2);
+    draw($('gyro-chart'), 'Grafik giroskop tiga sumbu', rows, axes, -bound, bound, start, end);
+    const note = `${rows.length} pembacaan dalam rentang ini.`;
+    $('chart-note').textContent = paused ? `Grafik dijeda. ${note}` : rows.length ? note : 'Menunggu riwayat sensor.';
+    $('table').replaceChildren(...rows.slice(-10).reverse().map(row => {
+      const tr = document.createElement('tr');
+      const s = row.sensors;
+      for (const value of [clock.format(row.time),s.soil_adc,s.rain_adc,...axes.map(read => decimal.format(read(s)))]) {
+        tr.append(node('td',value));
+      }
+      return tr;
+    }));
+  }
+
+  async function get(path) {
+    const response = await fetch(path,{signal:AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  }
+
+  function selectDevice(devices) {
+    const selected = $('device').value;
+    const ids = devices.map(device => device.device_id);
+    if (ids.join() !== deviceList.join()) {
+      $('device').replaceChildren(...ids.map(id => new Option(id,id)));
+      $('device').value = ids.includes(selected) ? selected :
+        ids.includes('maket-wifi') ? 'maket-wifi' :
+        ids.includes('maket-langsung') ? 'maket-langsung' : ids[0] ?? '';
+      deviceList = ids;
+    }
+    $('device-control').hidden = ids.length < 2;
+    return devices.find(device => device.device_id === $('device').value);
+  }
+
+  async function updateHistory(deviceId) {
+    const {samples} = await get(`/api/staff/history?device_id=${encodeURIComponent(deviceId)}`);
+    if (paused || $('device').value !== deviceId) return;
+    if (deviceId === historyDevice && samples.at(-1)?.sampled_at === readings.at(-1)?.sampled_at) return;
+    historyDevice = deviceId;
+    readings = samples.map(sample => ({...sample,time:Date.parse(sample.sampled_at)}));
+    renderCharts();
+  }
+
+  async function poll() {
+    try {
+      if (resident) {
+        const result = await get(`/api/resident/alerts?after=${cursor}`);
+        for (const alert of result.alerts) {
+          const item = node('li','','box');
+          item.append(node('span','Bahaya','pill bahaya'),
+                      node('p',`${alert.device_id} · ${calendar.format(new Date(alert.sampled_at))} WIB`),
+                      node('p',alert.message));
+          $('alerts').prepend(item);
+        }
+        while ($('alerts').children.length > 20) $('alerts').lastElementChild.remove();
+        cursor = result.next_after;
+        feedback($('alerts').children.length ? 'Peringatan simulasi terbaru' : 'Belum ada peringatan simulasi.');
+      } else {
+        const {devices} = await get('/api/staff/status');
+        const sample = selectDevice(devices);
+        showSample(sample);
+        if (sample && !paused) await updateHistory(sample.device_id);
+      }
+    } catch {
+      feedback('Koneksi API terputus. Mencoba kembali…',true);
+    } finally {
+      setTimeout(poll,2000);
+    }
+  }
+
+  $('range').addEventListener('change',renderCharts);
+  $('pause').addEventListener('click',() => {
+    paused = !paused;
+    $('pause').setAttribute('aria-pressed',String(paused));
+    $('pause').textContent = paused ? 'Lanjutkan grafik' : 'Jeda grafik';
+    renderCharts();
+  });
+  $('device').addEventListener('change',() => {
+    readings = [];
+    historyDevice = '';
+    renderCharts();
+  });
+  if (!resident) {
+    renderCharts();
+    new ResizeObserver(renderCharts).observe(document.querySelector('.charts'));
+  }
+  poll();
+</script>
+</body>
+</html>
