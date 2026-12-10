@@ -158,7 +158,8 @@
       }
       function showAlarm(data) {
         state = data;
-        const { orientation: o, online, command } = data;
+        const { orientation: o, online } = data;
+        const command = data.command?.event === o?.event ? data.command : null;
         const pending = o && command && command.expires > Date.now()/1000 &&
           command.revision > Math.max(o.revision, o.result);
         const ready = !working && online && o?.stable && !pending;
@@ -174,6 +175,7 @@
             : o.result === command.revision ? 'ESP32 menolak tindakan. Periksa posisi dan status terbaru.'
             : command.expires <= Date.now()/1000 ? 'Konfirmasi belum diterima. Periksa ESP32 dan coba lagi.' : '';
         }
+        if (!command && !working) feedback.textContent = '';
         buttons[0].disabled = !(ready && o.active);
         buttons[1].disabled = !(ready && (!o.active || o.muted));
       }
@@ -192,7 +194,6 @@
       }
       for (const button of buttons) button.addEventListener('click', async () => {
         if (working || !state?.orientation) return;
-        if (!confirm(`${button.textContent}?`)) return;
         working = true;
         buttons.forEach(control => { control.disabled = true; });
         feedback.textContent = 'Mengirim perintah…';
