@@ -234,7 +234,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(self.request("/api/resident/status")[1]["device"]["status"], "bahaya")
 
         # Kejadian berikutnya dapat ditutup saat buzzer masih berbunyi.
-        sample["orientation"].update(event=2, end=None, active=True, muted=False)
+        sample["orientation"].update(event=2, end=None, active=True, muted=False, stable=False)
         sample["sampled_at"] = (now + timedelta(seconds=3)).isoformat()
         self.assertEqual(self.request("/api/telemetry", sample, headers=ingest)[0], 201)
         code, state = self.request(endpoint, {"action": "selesaikan", "event": 2}, "PUT", staff)

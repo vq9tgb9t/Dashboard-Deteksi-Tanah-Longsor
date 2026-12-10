@@ -130,7 +130,9 @@ def save_alarm_command(db, values):
     orientation, command = state["orientation"], state["command"]
     now = int(datetime.now(timezone.utc).timestamp())
     action = ALARM_ACTIONS[values["action"]]
-    if not state["online"] or not orientation or not orientation["stable"] or orientation["current"] is None:
+    if not state["online"] or not orientation:
+        return 409, {"error": "Tunggu ESP32 terhubung."}
+    if action != 3 and (not orientation["stable"] or orientation["current"] is None):
         return 409, {"error": "Tunggu ESP32 terhubung dan posisi sensor stabil."}
     if orientation["event"] != values["event"]:
         return 409, {"error": "Kejadian berubah. Periksa kondisi terbaru."}

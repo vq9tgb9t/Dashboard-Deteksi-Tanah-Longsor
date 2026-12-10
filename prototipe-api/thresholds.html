@@ -169,14 +169,14 @@
           : pending ? 'Menunggu konfirmasi ESP32…'
           : o.active ? (o.muted ? 'Bahaya aktif, alarm disenyapkan.' : 'Bahaya aktif, alarm berbunyi.')
           : 'Tidak ada kejadian Bahaya aktif.';
-        if (online && o && !o.stable && !pending) alarmStatus.textContent += ' Tunggu posisi stabil.';
+        if (online && o && !o.stable && !pending) alarmStatus.textContent += ' Posisi perlu stabil untuk menyimpan acuan.';
         if (command && o && !pending && !working) {
           feedback.textContent = o.revision === command.revision ? 'Tindakan dikonfirmasi ESP32.'
             : o.result === command.revision ? 'ESP32 menolak tindakan. Periksa posisi dan status terbaru.'
             : command.expires <= Date.now()/1000 ? 'Konfirmasi belum diterima. Periksa ESP32 dan coba lagi.' : '';
         }
         if (!command && !working) feedback.textContent = '';
-        buttons[0].disabled = !(ready && o.active);
+        buttons[0].disabled = !(!working && online && o?.active && !pending);
         buttons[1].disabled = !(ready && (!o.active || o.muted));
       }
       async function pollAlarm() {
