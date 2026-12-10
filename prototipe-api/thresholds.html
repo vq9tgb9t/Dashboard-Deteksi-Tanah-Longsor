@@ -44,9 +44,8 @@
       <p id="alarm-angles"></p>
       <p id="alarm-state" role="status">Memeriksa ESP32…</p>
       <div class="alarm-actions">
-        <button data-action="senyapkan" type="button" disabled>Senyapkan alarm</button>
-        <button data-action="acuan" type="button" disabled>Jadikan posisi ini acuan baru</button>
         <button data-action="selesaikan" type="button" disabled>Selesaikan kejadian</button>
+        <button data-action="acuan" type="button" disabled>Jadikan posisi ini acuan baru</button>
       </div>
       <p id="alarm-message" role="status"></p>
     </section>
@@ -175,9 +174,8 @@
             : o.result === command.revision ? 'ESP32 menolak tindakan. Periksa posisi dan status terbaru.'
             : command.expires <= Date.now()/1000 ? 'Konfirmasi belum diterima. Periksa ESP32 dan coba lagi.' : '';
         }
-        buttons[0].disabled = !(ready && o.active && !o.muted);
+        buttons[0].disabled = !(ready && o.active);
         buttons[1].disabled = !(ready && (!o.active || o.muted));
-        buttons[2].disabled = !(ready && o.active && o.muted);
       }
       async function pollAlarm() {
         try {

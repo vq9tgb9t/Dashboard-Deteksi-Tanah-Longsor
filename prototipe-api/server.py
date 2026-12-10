@@ -138,7 +138,7 @@ def save_alarm_command(db, values):
         return 409, {"error": "Tunggu konfirmasi perintah sebelumnya."}
     active, muted = orientation["active"], orientation["muted"]
     if ((action == 1 and (not active or muted)) or (action == 2 and active and not muted)
-            or (action == 3 and (not active or not muted))):
+            or (action == 3 and not active)):
         return 409, {"error": "Tindakan ini tidak tersedia untuk kondisi sekarang."}
     revision = max(command["revision"] if command else 0, orientation["revision"], orientation["result"]) + 1
     db.execute("INSERT OR REPLACE INTO alarm_command VALUES (1, ?, ?, ?, ?)",

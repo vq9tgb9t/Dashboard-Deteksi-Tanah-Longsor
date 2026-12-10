@@ -233,6 +233,14 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual((context["start"], context["end"]), ([5, 0], [10, 0]))
         self.assertEqual(self.request("/api/resident/status")[1]["device"]["status"], "bahaya")
 
+        # Kejadian berikutnya dapat ditutup saat buzzer masih berbunyi.
+        sample["orientation"].update(event=2, end=None, active=True, muted=False)
+        sample["sampled_at"] = (now + timedelta(seconds=3)).isoformat()
+        self.assertEqual(self.request("/api/telemetry", sample, headers=ingest)[0], 201)
+        code, state = self.request(endpoint, {"action": "selesaikan", "event": 2}, "PUT", staff)
+        self.assertEqual(code, 202)
+        self.assertEqual(state["command"]["action"], 3)
+
     def test_first_danger_and_concurrent_duplicate(self):
         self.assertEqual(self.post(self.sample("aman"))[0], 201)
         danger = self.sample("bahaya", device_id="esp32-02")
